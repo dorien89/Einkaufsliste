@@ -50,6 +50,7 @@ def create_app(data_dir=None):
         from app.models.week_plan import WeekPlan                         # ensure Alembic & create_all see it
         from app.models.settings import Settings                          # ensure Alembic & create_all see it
         from app.models.manual_shopping_item import ManualShoppingItem    # ensure Alembic & create_all see it
+        from app.models.shopping_check import ShoppingCheck               # ensure Alembic & create_all see it
         db.create_all()
         from app.models.recipe import Recipe
         if Recipe.query.count() == 0:

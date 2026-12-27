@@ -93,11 +93,9 @@
     </div>
 
     <div class="button-container">
-        {% if ingredients %}
-        <button onclick="openShareSheet()" class="action-button button-share">
+        <button id="sl-share-btn" onclick="openShareSheet()" class="action-button button-share"{% if not ingredients %} style="display:none;"{% endif %}>
             📤 Teilen
         </button>
-        {% endif %}
         <div class="button-row-secondary">
             <button onclick="openBoughtConfirm()" class="action-button button-buy">✓ Gekauft</button>
             <button onclick="window.print()" class="action-button button-print">🖨️ Drucken</button>
@@ -206,34 +204,103 @@
 </style>
 
 <script>
-const buyItems    = {{ (ingredients | selectattr('is_staple', 'equalto', false) | list) | tojson if ingredients else '[]' }};
-const stapleItems = {{ (ingredients | selectattr('is_staple', 'equalto', true)  | list) | tojson if ingredients else '[]' }};
+let _ingredients, buyItems, stapleItems;
+function setIngredients(list) {
+    _ingredients = list;
+    buyItems     = list.filter(i => !i.is_staple);
+    stapleItems  = list.filter(i => i.is_staple);
+}
+setIngredients({{ (ingredients or []) | tojson }});
 const CATEGORIES  = ['Obst & Gemüse','Fleisch & Fisch','Milch & Käse','Brot & Backwaren','Tiefkühl','Konserven & Fertiggerichte','Nudeln, Reis & Hülsenfrüchte','Öle & Gewürze','Getränke','Sonstiges'];
 
-// ── At-home state (localStorage) ─────────────────────
-const LS_KEY = 'sl_at_home';
+// ── At-home state (shared by all devices via the server) ──
+const SYNC_INTERVAL_MS = 4000;
+let _confirmed = new Set({{ (checked or []) | tojson }});  // what the server has
+let _atHome    = new Set(_confirmed);                       // what we show
+let _pending   = 0;                   // writes still on their way
+let _writes    = 0;                   // to detect polls overtaken by a write
+let _queue     = Promise.resolve();   // keeps writes in tap order
+let _syncing   = false;
 
-function getAtHome() {
-    try { return new Set(JSON.parse(localStorage.getItem(LS_KEY) || '[]')); }
-    catch { return new Set(); }
+localStorage.removeItem('sl_at_home');  // ticks used to be stored per device
+
+function getAtHome() { return _atHome; }
+
+async function _slFetch(url, options = {}) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    try {
+        const res = await fetch(url, { ...options, signal: ctrl.signal });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return await res.json();
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
-function saveAtHome(set) {
-    localStorage.setItem(LS_KEY, JSON.stringify([...set]));
+// Shows the change at once, then saves it; falls back to the server state on failure
+function _writeChecks(change, options) {
+    change(_atHome);
+    applyAtHome();
+    _pending++;
+    _writes++;
+    _queue = _queue.then(async () => {
+        try {
+            await _slFetch('/api/shopping-list/checks', options);
+            change(_confirmed);
+        } catch {
+            showToast('Nicht gespeichert – keine Verbindung');
+        }
+        if (--_pending === 0) {
+            _atHome = new Set(_confirmed);
+            applyAtHome();
+        }
+    });
 }
 
 function toggleAtHome(el) {
     const key = el.dataset.key;
-    const atHome = getAtHome();
-    if (atHome.has(key)) atHome.delete(key);
-    else atHome.add(key);
-    saveAtHome(atHome);
-    applyAtHome();
+    const checked = !_atHome.has(key);
+    _writeChecks(set => checked ? set.add(key) : set.delete(key), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key, checked })
+    });
 }
 
 function resetAtHome() {
-    localStorage.removeItem(LS_KEY);
-    applyAtHome();
+    showSlConfirm(
+        'Alle Häkchen entfernen?',
+        'Die Häkchen verschwinden auf allen Geräten.',
+        'Entfernen',
+        () => _writeChecks(set => set.clear(), { method: 'DELETE' })
+    );
+}
+
+// Fetch changes made on other devices
+async function syncList() {
+    if (document.hidden || _syncing || _pending) return;
+    _syncing = true;
+    const writesBefore = _writes;
+    try {
+        const data = await _slFetch('/api/shopping-list');
+        if (_writes !== writesBefore) return;  // outdated, next round will do
+        const itemsChanged = JSON.stringify(data.ingredients) !== JSON.stringify(_ingredients);
+        const checksChanged = JSON.stringify(data.checked) !== JSON.stringify([..._confirmed].sort());
+        if (itemsChanged) {
+            setIngredients(data.ingredients);
+            loadRecipeList();
+        }
+        if (itemsChanged || checksChanged) {
+            _confirmed = new Set(data.checked);
+            _atHome = new Set(data.checked);
+            applyAtHome();
+        }
+    } catch {
+        // offline: keep showing the last known state
+    } finally {
+        _syncing = false;
+    }
 }
 
 function esc(s) {
@@ -252,14 +319,20 @@ function _itemRow(i, cat, isStaple, isAtHome) {
     return `<div class="${cls}" data-key="${esc(key)}" data-cat="${esc(cat)}" onclick="toggleAtHome(this)">
         <span class="sl-check-icon">${isAtHome ? '✓' : '○'}</span>
         <span class="item-name">${esc(i.name)}</span>
-        <span class="item-amount">${aStr} ${esc(i.unit)}</span>
+        <span class="item-amount">${a ? `${aStr} ${esc(i.unit)}` : ''}</span>
         ${deleteBtn}
     </div>`;
 }
 
 function applyAtHome() {
     const container = document.querySelector('.shopping-list-items');
-    if (!container || (buyItems.length === 0 && stapleItems.length === 0)) return;
+    if (!container) return;
+    document.getElementById('sl-share-btn').style.display = _ingredients.length ? '' : 'none';
+    if (!_ingredients.length) {
+        container.innerHTML = '<div class="shopping-list-item"><p>Keine aktiven Zutaten in der Einkaufsliste.</p></div>';
+        document.getElementById('at-home-reset').style.display = 'none';
+        return;
+    }
 
     const atHome = getAtHome();
     const activeRegular = buyItems.filter(i => !atHome.has(`${i.name}::${i.unit}`));
@@ -291,7 +364,7 @@ function applyAtHome() {
     container.innerHTML = html;
 
     const resetBtn = document.getElementById('at-home-reset');
-    if (resetBtn) resetBtn.style.display = atHome.size > 0 ? 'block' : 'none';
+    if (resetBtn) resetBtn.style.display = atHomeAll.length ? 'block' : 'none';
 }
 
 function buildShareText() {
@@ -405,11 +478,12 @@ async function loadRecipeList() {
             <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--app-muted,#aaa);margin-bottom:6px;">Rezepte in der Liste</div>
             <div style="display:flex;flex-direction:column;gap:5px;">${rows}</div>`;
 
-        container.addEventListener('click', e => {
+        container.style.display = '';
+        container.onclick = e => {
             const btn = e.target.closest('.sl-remove-recipe');
             if (!btn) return;
             removeRecipe(parseInt(btn.dataset.id), btn.dataset.planner === '1', btn.dataset.name);
-        });
+        };
     } catch(e) {
         container.style.display = 'none';
     }
@@ -455,7 +529,11 @@ function closePlannerWarn() {
 }
 
 // Apply on page load
-document.addEventListener('DOMContentLoaded', () => { applyAtHome(); checkBringConfig(); loadRecipeList(); });
+document.addEventListener('DOMContentLoaded', () => {
+    applyAtHome(); checkBringConfig(); loadRecipeList();
+    setInterval(syncList, SYNC_INTERVAL_MS);
+});
+document.addEventListener('visibilitychange', syncList);  // e.g. phone unlocked
 
 function openShareSheet() {
     const text = buildShareText();
@@ -514,7 +592,7 @@ function confirmBought() {
         method: 'POST', headers: { 'Content-Type': 'application/json' }
     })
     .then(r => r.json())
-    .then(data => { if (data.success) { localStorage.removeItem(LS_KEY); location.reload(); } })
+    .then(data => { if (data.success) location.reload(); })
     .catch(e => showToast('Fehler: ' + e.message));
 }
 
@@ -530,7 +608,7 @@ function confirmClear() {
     closeClearConfirm();
     fetch('/api/admin/shopping-list/clear', { method: 'POST' })
         .then(r => r.json())
-        .then(data => { if (data.message) { localStorage.removeItem(LS_KEY); location.reload(); } })
+        .then(data => { if (data.message) location.reload(); })
         .catch(() => showToast('Fehler beim Löschen'));
 }
 

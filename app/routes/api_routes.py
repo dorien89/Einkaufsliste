@@ -5,7 +5,9 @@ from app.models.shopping_list import ShoppingList
 from app.models.week_plan import WeekPlan
 from app.models.settings import Settings
 from app.models.manual_shopping_item import ManualShoppingItem
+from app.models.shopping_check import ShoppingCheck
 from app.services.recipe_service import RecipeService
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 import random
 from datetime import datetime, date as date_type, timedelta
 
@@ -216,6 +218,7 @@ def clear_shopping_list():
     try:
         ShoppingList.query.delete()
         ManualShoppingItem.query.delete()
+        ShoppingCheck.query.delete()
         db.session.commit()
         return jsonify({'message': 'Shopping list cleared successfully'})
     except Exception as e:
@@ -326,9 +329,34 @@ def get_shopping_list():
                     'manual_id': mi.id
                 }
 
-        return jsonify({'success': True, 'ingredients': list(consolidated.values())})
+        return jsonify({
+            'success': True,
+            'ingredients': list(consolidated.values()),
+            'checked': [c.key for c in ShoppingCheck.query.order_by(ShoppingCheck.key).all()]
+        })
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
+
+@bp.route('/shopping-list/checks', methods=['PUT'])
+def set_check():
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    key, checked = data.get('key'), data.get('checked')
+    if not isinstance(key, str) or not 0 < len(key) <= 300 or not isinstance(checked, bool):
+        return jsonify({'error': 'Invalid key or checked'}), 400
+    if checked:
+        # Two devices may tick the same item at once
+        db.session.execute(sqlite_insert(ShoppingCheck).values(key=key).on_conflict_do_nothing())
+    else:
+        ShoppingCheck.query.filter_by(key=key).delete()
+    db.session.commit()
+    return jsonify({'success': True})
+
+@bp.route('/shopping-list/checks', methods=['DELETE'])
+def clear_checks():
+    ShoppingCheck.query.delete()
+    db.session.commit()
+    return jsonify({'success': True})
     
 @bp.route('/shopping-list/draft', methods=['GET'])
 def get_draft():
@@ -616,6 +644,7 @@ def mark_items_bought():
 
         # Clear manual items too
         ManualShoppingItem.query.delete()
+        ShoppingCheck.query.delete()
 
         db.session.commit()
         return jsonify({'success': True, 'message': 'All items marked as bought'})
