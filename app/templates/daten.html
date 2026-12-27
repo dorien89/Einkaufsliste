@@ -61,6 +61,38 @@
         <div id="bring-result" style="display:none;margin-top:12px;padding:10px 14px;border-radius:8px;font-size:0.88rem;"></div>
     </div>
 
+    <!-- Login -->
+    <div class="data-card">
+        <div class="data-card-title">🔒 Haushalts-Passwort</div>
+        <p style="color:var(--app-muted,#888);font-size:0.85rem;margin-bottom:16px;">
+            Nach einer Änderung müssen sich alle anderen Geräte neu anmelden.
+        </p>
+        <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:16px;">
+            <div>
+                <label for="pw-current" style="font-size:0.82rem;color:var(--app-muted,#888);display:block;margin-bottom:4px;">Aktuelles Passwort</label>
+                <input id="pw-current" type="password" autocomplete="current-password"
+                       style="width:100%;padding:10px;border:1px solid var(--app-border,#ddd);border-radius:8px;font-size:1rem;box-sizing:border-box;background:var(--app-surface,#fff);color:var(--app-text,#333);">
+            </div>
+            <div>
+                <label for="pw-new" style="font-size:0.82rem;color:var(--app-muted,#888);display:block;margin-bottom:4px;">Neues Passwort (mindestens 8 Zeichen)</label>
+                <input id="pw-new" type="password" autocomplete="new-password"
+                       style="width:100%;padding:10px;border:1px solid var(--app-border,#ddd);border-radius:8px;font-size:1rem;box-sizing:border-box;background:var(--app-surface,#fff);color:var(--app-text,#333);">
+            </div>
+            <div>
+                <label for="pw-repeat" style="font-size:0.82rem;color:var(--app-muted,#888);display:block;margin-bottom:4px;">Neues Passwort wiederholen</label>
+                <input id="pw-repeat" type="password" autocomplete="new-password"
+                       style="width:100%;padding:10px;border:1px solid var(--app-border,#ddd);border-radius:8px;font-size:1rem;box-sizing:border-box;background:var(--app-surface,#fff);color:var(--app-text,#333);">
+            </div>
+        </div>
+        <button class="data-btn data-btn-primary" style="width:100%;justify-content:center;" onclick="changePassword()">
+            Passwort ändern
+        </button>
+        <div id="pw-result" role="status" style="display:none;margin-top:12px;padding:10px 14px;border-radius:8px;font-size:0.88rem;"></div>
+        <form method="post" action="{{ url_for('auth.logout') }}" style="margin-top:12px;">
+            <button type="submit" class="data-btn data-btn-secondary" style="width:100%;justify-content:center;">Abmelden</button>
+        </form>
+    </div>
+
 </div><!-- /tab-settings -->
 
 <!-- ══════════════════════════════════════════════════
@@ -91,7 +123,7 @@
         <div class="data-row">
             <div class="data-row-info">
                 <strong>Vollständiges Backup (JSON)</strong>
-                <span>Rezepte + Wochenplan + Einkaufsliste. Für Restore oder Gerätewechsel.</span>
+                <span>Rezepte (inkl. Papierkorb), Wochenplan, Einkaufsliste mit manuellen Artikeln und Familiengröße. Bring!-Zugangsdaten sind nicht enthalten. Für Restore oder Gerätewechsel.</span>
             </div>
             <a href="{{ url_for('data.export_backup_json') }}" class="data-btn data-btn-primary">↓ Backup</a>
         </div>
@@ -455,6 +487,31 @@ async function saveBringConfig() {
         el.style.background = '#fff3f3'; el.style.border = '1px solid #ffcdd2'; el.style.color = '#c62828';
         el.textContent = '✗ Netzwerkfehler: ' + e.message;
     }
+}
+
+// ── Household password ────────────────────────────────
+async function changePassword() {
+    const fields = ['pw-current', 'pw-new', 'pw-repeat'].map(id => document.getElementById(id));
+    let ok = false, msg;
+    try {
+        const r = await fetch('/api/auth/password', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ current: fields[0].value, password: fields[1].value, repeat: fields[2].value })
+        });
+        const d = await r.json();
+        ok = !!d.success;
+        msg = ok ? 'Passwort geändert.' : (d.error || 'Unbekannter Fehler');
+    } catch (e) {
+        msg = 'Netzwerkfehler: ' + e.message;
+    }
+    if (ok) fields.forEach(f => f.value = '');
+    const el = document.getElementById('pw-result');
+    el.style.display = 'block';
+    el.style.background = ok ? '#f0fff4' : '#fff3f3';
+    el.style.border = `1px solid ${ok ? '#86efac' : '#ffcdd2'}`;
+    el.style.color = ok ? '#166534' : '#c62828';
+    el.textContent = (ok ? '✓ ' : '✗ ') + msg;
 }
 
 // ── Init ──────────────────────────────────────────────

@@ -2,23 +2,23 @@ import os
 import json
 import asyncio
 from flask import Blueprint, jsonify, request, current_app
+from app.auth import write_private
 
 bp = Blueprint('bring', __name__, url_prefix='/api/bring')
 
-CONFIG_FILE = os.path.join(
-    os.path.abspath(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))),
-    'database', 'bring_config.json'
-)
+def _config_file():
+    return os.path.join(current_app.config['DATA_DIR'], 'bring_config.json')
 
 def _load_config():
-    if not os.path.exists(CONFIG_FILE):
+    path = _config_file()
+    if not os.path.exists(path):
         return {'email': '', 'password': '', 'list_name': ''}
-    with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
+    os.chmod(path, 0o600)  # auch ältere Dateien absichern
+    with open(path, 'r', encoding='utf-8') as f:
         return json.load(f)
 
 def _save_config(cfg):
-    with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
-        json.dump(cfg, f, ensure_ascii=False, indent=2)
+    write_private(_config_file(), json.dumps(cfg, ensure_ascii=False, indent=2))
 
 
 @bp.route('/config', methods=['GET'])
