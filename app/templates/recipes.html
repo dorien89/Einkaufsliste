@@ -93,7 +93,7 @@
         <div>
             <label style="font-size:0.82rem;color:#888;display:block;margin-bottom:4px;">Kategorie</label>
             <select id="ing-edit-cat" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:8px;font-size:1rem;box-sizing:border-box;">
-                {% for cat in ['Obst & Gemüse','Fleisch & Fisch','Milch & Käse','Brot & Backwaren','Tiefkühl','Konserven & Fertiggerichte','Nudeln, Reis & Hülsenfrüchte','Öle & Gewürze','Getränke','Sonstiges'] %}
+                {% for cat in shop_categories %}
                 <option value="{{ cat }}">{{ cat }}</option>
                 {% endfor %}
             </select>

@@ -94,6 +94,8 @@ class AppTest(unittest.TestCase):
         self.setup_password()
         self.c.post('/api/shopping-list/manual', json={'name': 'Klopapier', 'amount': 2, 'unit': 'Pack'})
         self.c.put('/api/shopping-list/checks', json={'key': 'Klopapier::Pack', 'checked': True})
+        lidl = self.c.get('/api/stores').get_json()[1]
+        self.c.put(f"/api/stores/{lidl['id']}", json={'categories': lidl['categories'][::-1]})
         self.c.put('/api/settings', json={'family_size': 2.5})
         recipes = self.c.get('/api/recipes/all').get_json()
         self.c.delete(f"/api/recipe/{recipes[0]['id']}")
@@ -110,6 +112,7 @@ class AppTest(unittest.TestCase):
 
         self.c.post('/api/shopping-list/manual', json={'name': 'Falsch'})
         self.c.put('/api/settings', json={'family_size': 1})
+        self.c.put(f"/api/stores/{lidl['id']}", json={'categories': None})
         self.assertEqual(self.restore(before).status_code, 200)
         after = self.c.get('/daten/export/backup.json').get_json()
         before.pop('exported_at'), after.pop('exported_at')
@@ -119,7 +122,7 @@ class AppTest(unittest.TestCase):
         self.setup_password()
         self.c.post('/api/shopping-list/manual', json={'name': 'Klopapier'})
         old = self.c.get('/daten/export/backup.json').get_json()
-        for key in ('manual_items', 'checked_items', 'deleted_recipes', 'settings'):
+        for key in ('manual_items', 'checked_items', 'stores', 'deleted_recipes', 'settings'):
             del old[key]
         self.assertEqual(self.restore(old).status_code, 200)
         now = self.c.get('/daten/export/backup.json').get_json()
@@ -160,6 +163,23 @@ class AppTest(unittest.TestCase):
         self.check('Weg::g')
         self.assertEqual(self.c.get('/shopping-list/').status_code, 200)
         self.assertEqual(self.checked(), ['Klopapier::'])
+
+
+    def test_store_order(self):
+        self.setup_password()
+        edeka, lidl = self.c.get('/api/stores').get_json()
+        self.assertEqual((edeka['name'], lidl['name']), ('Edeka', 'Lidl'))
+        default = lidl['categories']
+        url = f"/api/stores/{lidl['id']}"
+        self.assertEqual(self.c.put(url, json={'categories': default[::-1]}).status_code, 200)
+        stores = self.c.get('/api/shopping-list').get_json()['stores']
+        self.assertEqual([s['categories'] for s in stores], [default, default[::-1]])
+        for bad in ({}, [], {'categories': default[1:]}, {'categories': default + default[:1]},
+                    {'categories': 'x'}, {'categories': [1] * 10}):
+            self.assertEqual(self.c.put(url, json=bad).status_code, 400)
+        self.assertEqual(self.c.put('/api/stores/99', json={'categories': None}).status_code, 404)
+        self.c.put(url, json={'categories': None})
+        self.assertEqual(self.c.get('/api/stores').get_json()[1]['categories'], default)
 
 
 if __name__ == '__main__':

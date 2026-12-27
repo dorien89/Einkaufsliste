@@ -46,45 +46,10 @@
             <!-- Recipe list -->
             <div id="sl-recipe-list" style="margin-bottom:14px;"></div>
 
-            <div class="shopping-list-items">
-                {% if ingredients %}
-                    {% set buy_items = ingredients | selectattr('is_staple', 'equalto', false) | list %}
-                    {% set staple_items = ingredients | selectattr('is_staple', 'equalto', true) | list %}
-                    {% set categories = ['Obst & Gemüse', 'Fleisch & Fisch', 'Milch & Käse', 'Brot & Backwaren', 'Tiefkühl', 'Konserven & Fertiggerichte', 'Nudeln, Reis & Hülsenfrüchte', 'Öle & Gewürze', 'Getränke', 'Sonstiges'] %}
-                    {% for cat in categories %}
-                        {% set cat_items = buy_items | selectattr('shop_category', 'equalto', cat) | list %}
-                        {% if cat_items %}
-                            <div class="category-separator" data-cat="{{ cat }}">{{ cat }}</div>
-                            {% for ingredient in cat_items %}
-                                <div class="shopping-list-item sl-checkable{% if ingredient.is_manual or ingredient.manual_id %} sl-is-manual{% endif %}" data-key="{{ ingredient.name }}::{{ ingredient.unit }}" data-cat="{{ cat }}" onclick="toggleAtHome(this)">
-                                    <span class="sl-check-icon">○</span>
-                                    <span class="item-name">{{ ingredient.name }}</span>
-                                    <span class="item-amount">
-                                        {%- if ingredient.amount %}{{ "%.1g"|format(ingredient.amount) }}{% if ingredient.unit %} {{ ingredient.unit }}{% endif %}{% endif -%}
-                                    </span>
-                                    {%- if ingredient.manual_id %}<button class="sl-manual-delete" data-id="{{ ingredient.manual_id }}" data-name="{{ ingredient.name | e }}" onclick="deleteManualItem(parseInt(this.dataset.id),this.dataset.name,event)" title="Entfernen">✕</button>{% endif -%}
-                                </div>
-                            {% endfor %}
-                        {% endif %}
-                    {% endfor %}
-                    {% if staple_items %}
-                        <div class="staple-separator">Vorrat</div>
-                        {% for ingredient in staple_items %}
-                            <div class="shopping-list-item staple-item sl-checkable" data-key="{{ ingredient.name }}::{{ ingredient.unit }}" data-cat="__staple__" onclick="toggleAtHome(this)">
-                                <span class="sl-check-icon">○</span>
-                                <span class="item-name">{{ ingredient.name }}</span>
-                                <span class="item-amount">{{ "%.1f"|format(ingredient.amount)|replace('.0','') }} {{ ingredient.unit }}</span>
-                            </div>
-                        {% endfor %}
-                    {% endif %}
-                {% else %}
-                    {% if not manual_items %}
-                    <div class="shopping-list-item">
-                        <p>Keine aktiven Zutaten in der Einkaufsliste.</p>
-                    </div>
-                    {% endif %}
-                {% endif %}
+            <div id="sl-store-switch" class="store-switch no-print" role="group" aria-label="Laden"></div>
 
+            <!-- filled by applyAtHome() -->
+            <div class="shopping-list-items">
             </div>
             <div id="at-home-reset" style="display:none;text-align:center;padding:8px 0 4px;">
                 <button onclick="resetAtHome()" style="background:none;border:none;color:var(--app-muted,#aaa);font-size:0.8rem;cursor:pointer;text-decoration:underline;">Alle Häkchen entfernen</button>
@@ -203,15 +168,28 @@
 .sl-manual-delete:active { color: #c62828; }
 </style>
 
+<script src="{{ url_for('static', filename='js/stores.js') }}"></script>
 <script>
 let _ingredients, buyItems, stapleItems;
 function setIngredients(list) {
+    const sorted = [...list].sort((a, b) => a.name.localeCompare(b.name, 'de'));
     _ingredients = list;
-    buyItems     = list.filter(i => !i.is_staple);
-    stapleItems  = list.filter(i => i.is_staple);
+    buyItems     = sorted.filter(i => !i.is_staple);
+    stapleItems  = sorted.filter(i => i.is_staple);
 }
 setIngredients({{ (ingredients or []) | tojson }});
-const CATEGORIES  = ['Obst & Gemüse','Fleisch & Fisch','Milch & Käse','Brot & Backwaren','Tiefkühl','Konserven & Fertiggerichte','Nudeln, Reis & Hülsenfrüchte','Öle & Gewürze','Getränke','Sonstiges'];
+const SHOP_CATEGORIES = {{ shop_categories | tojson }};
+let _stores = {{ (stores or []) | tojson }};
+
+// Order of the currently selected store
+function categoryOrder() {
+    const store = currentStore(_stores);
+    return store ? store.categories : SHOP_CATEGORIES;
+}
+
+function categoryOf(i) {
+    return SHOP_CATEGORIES.includes(i.shop_category) ? i.shop_category : 'Sonstiges';
+}
 
 // ── At-home state (shared by all devices via the server) ──
 const SYNC_INTERVAL_MS = 4000;
@@ -291,7 +269,9 @@ async function syncList() {
             setIngredients(data.ingredients);
             loadRecipeList();
         }
-        if (itemsChanged || checksChanged) {
+        const storesChanged = JSON.stringify(data.stores) !== JSON.stringify(_stores);
+        if (storesChanged) _stores = data.stores;
+        if (itemsChanged || checksChanged || storesChanged) {
             _confirmed = new Set(data.checked);
             _atHome = new Set(data.checked);
             applyAtHome();
@@ -331,6 +311,7 @@ function applyAtHome() {
     if (!_ingredients.length) {
         container.innerHTML = '<div class="shopping-list-item"><p>Keine aktiven Zutaten in der Einkaufsliste.</p></div>';
         document.getElementById('at-home-reset').style.display = 'none';
+        document.getElementById('sl-store-switch').replaceChildren();
         return;
     }
 
@@ -339,10 +320,12 @@ function applyAtHome() {
     const activeStaple  = stapleItems.filter(i => !atHome.has(`${i.name}::${i.unit}`));
     const atHomeAll     = [...buyItems, ...stapleItems].filter(i => atHome.has(`${i.name}::${i.unit}`));
 
+    if (_stores.length) renderStoreSwitch(document.getElementById('sl-store-switch'), _stores, applyAtHome);
+
     let html = '';
 
-    CATEGORIES.forEach(cat => {
-        const items = activeRegular.filter(i => i.shop_category === cat);
+    categoryOrder().forEach(cat => {
+        const items = activeRegular.filter(i => categoryOf(i) === cat);
         if (!items.length) return;
         html += `<div class="category-separator">${esc(cat)}</div>`;
         items.forEach(i => { html += _itemRow(i, cat, false, false); });
@@ -356,7 +339,7 @@ function applyAtHome() {
     if (atHomeAll.length) {
         html += `<div class="staple-separator" style="color:#16a34a;background:#f0fff4;border-color:#bbf7d0;">✓ Bereits zu Hause</div>`;
         atHomeAll.forEach(i => {
-            const cat = i.is_staple ? '__staple__' : (i.shop_category || 'Sonstiges');
+            const cat = i.is_staple ? '__staple__' : categoryOf(i);
             html += _itemRow(i, cat, i.is_staple, true);
         });
     }
@@ -370,13 +353,13 @@ function applyAtHome() {
 function buildShareText() {
     const atHome = getAtHome();
     const lines = ['🛒 Einkaufsliste\n'];
-    CATEGORIES.forEach(cat => {
-        const items = buyItems.filter(i => i.shop_category === cat && !atHome.has(`${i.name}::${i.unit}`));
+    categoryOrder().forEach(cat => {
+        const items = buyItems.filter(i => categoryOf(i) === cat && !atHome.has(`${i.name}::${i.unit}`));
         if (items.length === 0) return;
         lines.push(`\n── ${cat} ──`);
         items.forEach(i => {
             const a = parseFloat(i.amount);
-            lines.push(`${i.name} — ${Number.isInteger(a) ? a : a.toFixed(1)} ${i.unit}`);
+            lines.push(a ? `${i.name} — ${Number.isInteger(a) ? a : a.toFixed(1)} ${i.unit}` : i.name);
         });
     });
     if (stapleItems.length > 0) {

@@ -589,7 +589,6 @@ async function confirmAddToCart() {
 }
 
 // ── Ingredient quick-edit sheet ───────────────────────
-const SHOP_CATS = ['Obst & Gemüse','Fleisch & Fisch','Milch & Käse','Brot & Backwaren','Tiefkühl','Konserven & Fertiggerichte','Nudeln, Reis & Hülsenfrüchte','Öle & Gewürze','Getränke','Sonstiges'];
 let ingEditId = null;
 
 function openIngEdit(id, name, defaultUnit, isStaple, shopCat) {

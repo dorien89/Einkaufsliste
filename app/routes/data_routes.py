@@ -6,6 +6,7 @@ from app.models.week_plan import WeekPlan
 from app.models.manual_shopping_item import ManualShoppingItem
 from app.models.settings import Settings
 from app.models.shopping_check import ShoppingCheck
+from app.models.store import Store
 from app.services.recipe_service import RecipeService
 from datetime import datetime, timezone
 import json
@@ -72,6 +73,7 @@ def _backup_payload():
         for m in ManualShoppingItem.query.order_by(ManualShoppingItem.id).all()
     ]
     payload['checked_items'] = [c.key for c in ShoppingCheck.query.order_by(ShoppingCheck.key).all()]
+    payload['stores'] = [{'name': s.name, 'categories': s.categories} for s in Store.all()]
     payload['deleted_recipes'] = [
         {**_recipe_dict(r), 'deleted_at': r.deleted_at.isoformat()}
         for r in Recipe.query.filter(Recipe.deleted_at != None).order_by(Recipe.id).all()
@@ -347,6 +349,10 @@ def _restore_backup(payload):
         ShoppingCheck.query.delete()
         for key in payload['checked_items']:
             db.session.add(ShoppingCheck(key=key))
+    if payload.get('stores'):
+        Store.query.delete()
+        for s in payload['stores']:
+            db.session.add(Store(name=s['name'], categories=s['categories']))
     if 'family_size' in payload.get('settings', {}):
         Settings.get().family_size = payload['settings']['family_size']
 

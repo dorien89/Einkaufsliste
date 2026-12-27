@@ -45,7 +45,7 @@
             <label style="font-size:0.82rem;color:var(--app-muted,#888);display:block;margin-bottom:4px;">Kategorie (Supermarkt)</label>
             <select id="ing-sheet-cat"
                 style="width:100%;padding:10px;border:1px solid var(--app-border,#ddd);border-radius:8px;font-size:1rem;box-sizing:border-box;background:var(--app-surface,#fff);color:var(--app-text,#333);">
-                {% for cat in ['Obst & Gemüse','Fleisch & Fisch','Milch & Käse','Brot & Backwaren','Tiefkühl','Konserven & Fertiggerichte','Nudeln, Reis & Hülsenfrüchte','Öle & Gewürze','Getränke','Sonstiges'] %}
+                {% for cat in shop_categories %}
                 <option value="{{ cat }}">{{ cat }}</option>
                 {% endfor %}
             </select>
@@ -63,7 +63,7 @@
 </div>
 
 <script>
-const SHOP_CATS = ['Obst & Gemüse','Fleisch & Fisch','Milch & Käse','Brot & Backwaren','Tiefkühl','Konserven & Fertiggerichte','Nudeln, Reis & Hülsenfrüchte','Öle & Gewürze','Getränke','Sonstiges'];
+const SHOP_CATS = {{ shop_categories | tojson }};
 
 // Load all data server-side into JS
 let allIngredients = [

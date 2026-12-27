@@ -23,6 +23,6 @@ def view_shopping_list():
             ShoppingCheck.query.filter_by(key=key).delete()
         db.session.commit()
         checked = [k for k in data['checked'] if k not in orphaned]
-        return render_template('shopping_list.html', ingredients=ingredients, checked=checked)
+        return render_template('shopping_list.html', ingredients=ingredients, checked=checked, stores=data['stores'])
     else:
         return render_template('shopping_list.html', error=data.get('error', 'Unknown error'))
