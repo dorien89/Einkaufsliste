@@ -93,6 +93,7 @@ class AppTest(unittest.TestCase):
     def test_backup_roundtrip(self):
         self.setup_password()
         self.c.post('/api/shopping-list/manual', json={'name': 'Klopapier', 'amount': 2, 'unit': 'Pack'})
+        self.c.put('/api/shopping-list/checks', json={'key': 'Klopapier::Pack', 'checked': True})
         self.c.put('/api/settings', json={'family_size': 2.5})
         recipes = self.c.get('/api/recipes/all').get_json()
         self.c.delete(f"/api/recipe/{recipes[0]['id']}")
@@ -103,6 +104,7 @@ class AppTest(unittest.TestCase):
 
         before = self.c.get('/daten/export/backup.json').get_json()
         self.assertEqual([m['name'] for m in before['manual_items']], ['Klopapier'])
+        self.assertEqual(before['checked_items'], ['Klopapier::Pack'])
         self.assertEqual(len(before['deleted_recipes']), 1)
         self.assertEqual(len(before['week_plan']), 1)
 
@@ -117,11 +119,47 @@ class AppTest(unittest.TestCase):
         self.setup_password()
         self.c.post('/api/shopping-list/manual', json={'name': 'Klopapier'})
         old = self.c.get('/daten/export/backup.json').get_json()
-        for key in ('manual_items', 'deleted_recipes', 'settings'):
+        for key in ('manual_items', 'checked_items', 'deleted_recipes', 'settings'):
             del old[key]
         self.assertEqual(self.restore(old).status_code, 200)
         now = self.c.get('/daten/export/backup.json').get_json()
         self.assertEqual([m['name'] for m in now['manual_items']], ['Klopapier'])
+
+
+    def checked(self, client=None):
+        return (client or self.c).get('/api/shopping-list').get_json()['checked']
+
+    def check(self, key, checked=True):
+        return self.c.put('/api/shopping-list/checks', json={'key': key, 'checked': checked})
+
+    def test_checks_are_shared(self):
+        self.setup_password()
+        other = self.app.test_client()
+        other.post('/login', data={'password': PW})
+        self.assertEqual(self.check('Milch::ml').status_code, 200)
+        self.assertEqual(self.check('Milch::ml').status_code, 200)  # doppelt ist ok
+        self.assertEqual(self.checked(other), ['Milch::ml'])
+        self.check('Milch::ml', False)
+        self.assertEqual(self.checked(other), [])
+        for bad in ({}, [], {'key': '', 'checked': True}, {'key': 'x', 'checked': 'ja'}):
+            self.assertEqual(self.c.put('/api/shopping-list/checks', json=bad).status_code, 400)
+
+    def test_checks_are_cleared(self):
+        self.setup_password()
+        for method, url in (('DELETE', '/api/shopping-list/checks'),
+                            ('POST', '/api/shopping-list/mark-bought'),
+                            ('POST', '/api/admin/shopping-list/clear')):
+            self.check('Milch::ml')
+            self.assertEqual(self.c.open(url, method=method).status_code, 200)
+            self.assertEqual(self.checked(), [], url)
+
+    def test_checks_of_removed_items_are_dropped(self):
+        self.setup_password()
+        self.c.post('/api/shopping-list/manual', json={'name': 'Klopapier'})
+        self.check('Klopapier::')
+        self.check('Weg::g')
+        self.assertEqual(self.c.get('/shopping-list/').status_code, 200)
+        self.assertEqual(self.checked(), ['Klopapier::'])
 
 
 if __name__ == '__main__':
