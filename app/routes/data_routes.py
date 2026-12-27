@@ -7,7 +7,10 @@ from app.models.manual_shopping_item import ManualShoppingItem
 from app.models.settings import Settings
 from app.models.shopping_check import ShoppingCheck
 from app.models.store import Store
+from app.models.recipe_tag import RecipeTag
 from app.services.recipe_service import RecipeService
+from app.services.tag_service import (add_ready_meals, get_tags, get_value, set_suggested_tags,
+                                      set_tags, set_value)
 from datetime import datetime, timezone
 import json
 
@@ -26,6 +29,7 @@ def _recipe_dict(r):
         'name': r.name,
         'category': r.category or '',
         'description': r.description or '',
+        'tags': get_tags(r),
         'ingredients': [
             {'name': ri.ingredient.name, 'amount': ri.amount, 'unit': ri.unit}
             for ri in r.recipe_ingredients
@@ -78,7 +82,8 @@ def _backup_payload():
         {**_recipe_dict(r), 'deleted_at': r.deleted_at.isoformat()}
         for r in Recipe.query.filter(Recipe.deleted_at != None).order_by(Recipe.id).all()
     ]
-    payload['settings'] = {'family_size': Settings.get().family_size}
+    payload['settings'] = {'family_size': Settings.get().family_size,
+                           'auto_week': get_value('auto_week')}
     return payload
 
 # ── Export endpoints ──────────────────────────────────────────────────────────
@@ -245,6 +250,10 @@ def _import_recipes(payload, on_duplicate):
                 unit=i['unit'],
                 sort_order=pos
             ))
+        if isinstance(r.get('tags'), list):
+            set_tags(recipe, r['tags'])
+        elif recipe is not existing:
+            set_suggested_tags(recipe)
 
     db.session.commit()
     return {
@@ -261,6 +270,7 @@ def _restore_backup(payload):
     # Full wipe
     WeekPlan.query.delete()
     ShoppingList.query.delete()
+    RecipeTag.query.delete()
     RecipeIngredient.query.delete()
     Recipe.query.delete()
     Ingredient.query.delete()
@@ -308,6 +318,14 @@ def _restore_backup(payload):
                 unit=i['unit'],
                 sort_order=pos
             ))
+        if 'tags' in r:
+            set_tags(recipe, r['tags'])
+        else:
+            set_suggested_tags(recipe)
+
+    # Backups from before tags existed do not contain the ready meals either
+    if not any('tags' in r for r in payload.get('recipes', [])):
+        add_ready_meals()
 
     # Re-create week plan
     from datetime import date as date_type
@@ -355,5 +373,7 @@ def _restore_backup(payload):
             db.session.add(Store(name=s['name'], categories=s['categories']))
     if 'family_size' in payload.get('settings', {}):
         Settings.get().family_size = payload['settings']['family_size']
+    if payload.get('settings', {}).get('auto_week'):
+        set_value('auto_week', payload['settings']['auto_week'])
 
     db.session.commit()

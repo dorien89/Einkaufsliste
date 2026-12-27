@@ -1,13 +1,23 @@
 from flask import Blueprint, render_template, request, redirect, url_for
+from app import db
 from app.services.recipe_service import RecipeService
-from app.models.recipe import Ingredient, Category
+from app.models.recipe import Ingredient, Category, Recipe
+from app.models.recipe_tag import ALL_TAGS
+from app.services.tag_service import get_tags
 
 bp = Blueprint('recipe', __name__, url_prefix='/recipe')
 
 @bp.route('/')
 def list_recipes():
     recipes = RecipeService.get_all_recipes()
-    return render_template('recipes.html', recipes=recipes)
+    return render_template('recipes.html', recipes=recipes, all_tags=ALL_TAGS)
+
+@bp.route('/tags')
+def manage_tags():
+    recipes = Recipe.query.filter(Recipe.deleted_at == None).order_by(db.func.lower(Recipe.name)).all()
+    return render_template('recipe_tags.html', all_tags=ALL_TAGS, recipes=[
+        {'id': r.id, 'name': r.name, 'tags': get_tags(r)} for r in recipes
+    ])
 
 @bp.route('/<int:recipe_id>/calculate', methods=['GET', 'POST'])
 def calculate_ingredients(recipe_id):

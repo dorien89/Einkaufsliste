@@ -228,6 +228,15 @@ function renderForm(recipe) {
             </select>
         </div>
         <div class="rm-form-group">
+            <label>Merkmale <span style="font-size:0.75rem;font-weight:normal;color:var(--app-muted,#888);">${isEdit ? '(für „Woche füllen“)' : '(leer lassen = automatisch)'}</span></label>
+            <div class="tag-chips" id="f-tags">
+                ${ALL_TAGS.map(t => {
+                    const on = isEdit && recipe.tags.includes(t);
+                    return `<button type="button" class="tag-chip${on ? ' active' : ''}" aria-pressed="${on}" onclick="toggleFormTag(this)">${t}</button>`;
+                }).join('')}
+            </div>
+        </div>
+        <div class="rm-form-group">
             <label>Beschreibung (optional)</label>
             <textarea id="f-description" placeholder="Kurze Beschreibung...">${isEdit ? recipe.description : ''}</textarea>
         </div>
@@ -394,6 +403,10 @@ function closeDropdown(rowId) {
 }
 
 // ── Save recipe ──────────────────────────────────────
+function toggleFormTag(chip) {
+    chip.setAttribute('aria-pressed', chip.classList.toggle('active'));
+}
+
 async function saveRecipe(recipeId) {
     const name = document.getElementById('f-name').value.trim();
     const category = document.getElementById('f-category').value.trim();
@@ -414,12 +427,15 @@ async function saveRecipe(recipeId) {
         ingredients.push({ ingredient_id: ingredientId, name: ingName, amount, unit });
     }
 
+    let tags = [...document.querySelectorAll('#f-tags .tag-chip.active')].map(c => c.textContent);
+    if (!recipeId && !tags.length) tags = null;  // server suggests some
+
     const url = recipeId ? `/api/recipe/${recipeId}` : '/api/recipe';
     const method = recipeId ? 'PUT' : 'POST';
     const res = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, category, description, ingredients }),
+        body: JSON.stringify({ name, category, description, ingredients, tags }),
     });
 
     const data = await res.json();

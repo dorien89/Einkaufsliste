@@ -766,3 +766,25 @@ h1 {
 .order-row button:disabled { opacity: 0.3; cursor: default; }
 
 .sl-checkable .item-name { flex: 1; text-align: left; }
+
+/* ── Recipe tags ───────────────────────────────────── */
+.tag-row { padding: 10px 0; border-bottom: 1px solid var(--app-border, #eee); }
+.tag-row-name { font-weight: 600; margin-bottom: 6px; color: var(--app-text, #333); }
+.tag-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.tag-chip {
+    padding: 7px 12px;
+    border: 1.5px solid var(--app-border, #ddd);
+    border-radius: 16px;
+    background: var(--app-surface, #fff);
+    color: var(--app-muted, #888);
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.tag-chip.active {
+    border-color: var(--app-accent, #28a745);
+    background: var(--app-accent-light, #e8f5e9);
+    color: var(--app-accent, #28a745);
+    font-weight: 600;
+}

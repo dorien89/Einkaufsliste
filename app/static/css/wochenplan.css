@@ -564,3 +564,95 @@
         max-height: 70vh;
     }
 }
+
+
+/* ── Woche füllen ──────────────────────────────────── */
+.wp-footer-row { display: flex; gap: 8px; margin-top: 6px; }
+.wp-footer-row .wp-clear-btn { margin-top: 0; }
+
+.wp-auto-btn {
+    width: 100%;
+    padding: 10px;
+    background: var(--app-accent-light, #e8f5e9);
+    color: var(--app-accent, #22c55e);
+    border: 1px solid var(--app-accent, #22c55e);
+    border-radius: 10px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.aw-sheet {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    max-width: 640px;
+    max-height: 88vh;
+    margin: 0 auto;
+    flex-direction: column;
+    background: var(--app-surface, #fff);
+    color: var(--app-text, #333);
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -4px 20px rgba(0,0,0,0.15);
+    z-index: 801;
+}
+
+.aw-body { flex: 1; overflow-y: auto; padding: 0 16px 12px; }
+.aw-body h3 { margin: 18px 0 4px; font-size: 0.95rem; }
+.aw-body details { margin-top: 18px; }
+.aw-body summary { cursor: pointer; font-size: 0.9rem; color: var(--app-muted, #888); }
+.aw-hint { margin: 8px 0; font-size: 0.82rem; color: var(--app-muted, #888); }
+.aw-note { margin: 8px 0; padding: 10px 12px; border-radius: 8px; font-size: 0.85rem; background: #fff8e1; border: 1px solid #ffca28; color: #7c5a00; }
+
+.aw-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--app-border, #eee);
+}
+
+.aw-row-label { flex: 1; min-width: 0; font-weight: 500; }
+.aw-row small { display: block; font-size: 0.75rem; font-weight: 400; color: var(--app-muted, #888); }
+.aw-day { width: 84px; flex-shrink: 0; font-size: 0.88rem; }
+.aw-count { min-width: 20px; text-align: center; font-weight: 700; }
+.aw-planned { flex: 2; text-align: right; font-size: 0.85rem; color: var(--app-muted, #888); }
+
+.aw-select {
+    flex: 2;
+    min-width: 0;
+    padding: 9px 10px;
+    font-size: 1rem;
+    border: 1px solid var(--app-border, #ddd);
+    border-radius: 8px;
+    background: var(--app-surface, #fff);
+    color: var(--app-text, #333);
+}
+
+.aw-icon {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border: none;
+    border-radius: 8px;
+    background: var(--app-bg, #f5f5f5);
+    color: var(--app-muted, #888);
+    font-size: 1rem;
+    cursor: pointer;
+}
+
+.aw-foot { padding: 12px 16px 24px; border-top: 1px solid var(--app-border, #eee); }
+.aw-foot-row { display: flex; gap: 8px; margin-top: 8px; }
+
+.aw-secondary {
+    flex: 1;
+    padding: 12px;
+    border: none;
+    border-radius: 10px;
+    background: var(--app-border, #f0f0f0);
+    color: var(--app-text, #333);
+    font-size: 0.92rem;
+    cursor: pointer;
+}

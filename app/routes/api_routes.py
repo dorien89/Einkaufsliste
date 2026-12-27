@@ -7,7 +7,9 @@ from app.models.settings import Settings
 from app.models.manual_shopping_item import ManualShoppingItem
 from app.models.shopping_check import ShoppingCheck
 from app.models.store import Store, SHOP_CATEGORIES
+from app.models.recipe_tag import ALL_TAGS
 from app.services.recipe_service import RecipeService
+from app.services.tag_service import get_tags, set_tags
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 import random
 from datetime import datetime, date as date_type, timedelta
@@ -136,15 +138,28 @@ def get_recipe(recipe_id):
         'name': recipe.name,
         'description': recipe.description or '',
         'category': recipe.category or '',
-        'ingredients': ingredients
+        'ingredients': ingredients,
+        'tags': get_tags(recipe)
     })
+
+@bp.route('/recipe/<int:recipe_id>/tags', methods=['PUT'])
+def update_recipe_tags(recipe_id):
+    recipe = Recipe.query.get_or_404(recipe_id)
+    data = request.get_json(silent=True)
+    tags = data.get('tags') if isinstance(data, dict) else None
+    if not isinstance(tags, list) or any(t not in ALL_TAGS for t in tags):
+        return jsonify({'error': 'Unbekanntes Merkmal'}), 400
+    set_tags(recipe, tags)
+    db.session.commit()
+    return jsonify({'tags': get_tags(recipe)})
 
 @bp.route('/recipe', methods=['POST'])
 def create_recipe_api():
     data = request.get_json()
     try:
         recipe = RecipeService.save_recipe(
-            None, data['name'], data.get('description', ''), data.get('category', ''), data['ingredients']
+            None, data['name'], data.get('description', ''), data.get('category', ''), data['ingredients'],
+            tags=data.get('tags')
         )
         return jsonify({'id': recipe.id, 'name': recipe.name}), 201
     except Exception as e:
@@ -156,7 +171,8 @@ def update_recipe_api(recipe_id):
     data = request.get_json()
     try:
         recipe = RecipeService.save_recipe(
-            recipe_id, data['name'], data.get('description', ''), data.get('category', ''), data['ingredients']
+            recipe_id, data['name'], data.get('description', ''), data.get('category', ''), data['ingredients'],
+            tags=data.get('tags')
         )
         return jsonify({'id': recipe.id, 'name': recipe.name})
     except Exception as e:
