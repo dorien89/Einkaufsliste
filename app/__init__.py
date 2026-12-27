@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta
 from flask import Flask
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
@@ -6,15 +7,23 @@ from flask_migrate import Migrate
 db = SQLAlchemy()
 migrate = Migrate()
 
-def create_app():
+def create_app(data_dir=None):
     app = Flask(__name__)
     
     # Absoluten Pfad zur Datenbank erstellen
     basedir = os.path.abspath(os.path.dirname(os.path.dirname(__file__)))
-    db_path = os.path.join(basedir, 'database', 'einkaufsliste.db')
+    data_dir = data_dir or os.path.join(basedir, 'database')
+    db_path = os.path.join(data_dir, 'einkaufsliste.db')
     
     app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{db_path}'
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+
+    from app.auth import bp as auth_bp, load_secret_key
+    app.config['DATA_DIR'] = data_dir
+    app.config['SECRET_KEY'] = load_secret_key(data_dir)
+    app.config['SESSION_COOKIE_NAME'] = 'einkaufsliste_session'
+    app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'   # schützt vor CSRF
+    app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=365)
    
     db.init_app(app)
     migrate.init_app(app, db)
@@ -28,6 +37,7 @@ def create_app():
     from app.routes.data_routes import bp as data_bp
     from app.routes.bring_routes import bp as bring_bp
 
+    app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
     app.register_blueprint(recipe_bp)
     app.register_blueprint(api_bp)

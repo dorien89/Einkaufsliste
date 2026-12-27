@@ -3,6 +3,8 @@ from app import db
 from app.models.recipe import Recipe, Ingredient, RecipeIngredient, Category
 from app.models.shopping_list import ShoppingList
 from app.models.week_plan import WeekPlan
+from app.models.manual_shopping_item import ManualShoppingItem
+from app.models.settings import Settings
 from app.services.recipe_service import RecipeService
 from datetime import datetime, timezone
 import json
@@ -17,6 +19,17 @@ def data_page():
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
+def _recipe_dict(r):
+    return {
+        'name': r.name,
+        'category': r.category or '',
+        'description': r.description or '',
+        'ingredients': [
+            {'name': ri.ingredient.name, 'amount': ri.amount, 'unit': ri.unit}
+            for ri in r.recipe_ingredients
+        ]
+    }
+
 def _recipes_payload():
     recipes = Recipe.query.filter(Recipe.deleted_at == None).order_by(Recipe.name).all()
     ingredients = Ingredient.query.order_by(Ingredient.name).all()
@@ -27,18 +40,7 @@ def _recipes_payload():
             {'name': i.name, 'default_unit': i.default_unit or '', 'is_staple': i.is_staple, 'shop_category': i.shop_category}
             for i in ingredients
         ],
-        'recipes': [
-            {
-                'name': r.name,
-                'category': r.category or '',
-                'description': r.description or '',
-                'ingredients': [
-                    {'name': Ingredient.query.get(ri.ingredient_id).name, 'amount': ri.amount, 'unit': ri.unit}
-                    for ri in r.recipe_ingredients
-                ]
-            }
-            for r in recipes
-        ]
+        'recipes': [_recipe_dict(r) for r in recipes]
     }
 
 def _backup_payload():
@@ -64,6 +66,15 @@ def _backup_payload():
         }
         for s in shopping
     ]
+    payload['manual_items'] = [
+        {'name': m.name, 'amount': m.amount, 'unit': m.unit, 'shop_category': m.shop_category}
+        for m in ManualShoppingItem.query.order_by(ManualShoppingItem.id).all()
+    ]
+    payload['deleted_recipes'] = [
+        {**_recipe_dict(r), 'deleted_at': r.deleted_at.isoformat()}
+        for r in Recipe.query.filter(Recipe.deleted_at != None).order_by(Recipe.id).all()
+    ]
+    payload['settings'] = {'family_size': Settings.get().family_size}
     return payload
 
 # ── Export endpoints ──────────────────────────────────────────────────────────
@@ -217,7 +228,7 @@ def _import_recipes(payload, on_duplicate):
             db.session.flush()
             created_recipes += 1
 
-        for i in r.get('ingredients', []):
+        for pos, i in enumerate(r.get('ingredients', [])):
             ing = Ingredient.query.filter_by(name=i['name']).first()
             if not ing:
                 ing = Ingredient(name=i['name'])
@@ -227,7 +238,8 @@ def _import_recipes(payload, on_duplicate):
                 recipe_id=recipe.id,
                 ingredient_id=ing.id,
                 amount=i['amount'],
-                unit=i['unit']
+                unit=i['unit'],
+                sort_order=pos
             ))
 
     db.session.commit()
@@ -268,16 +280,18 @@ def _restore_backup(payload):
 
     # Re-create recipes
     name_to_id = {}
-    for r in payload.get('recipes', []):
+    # Active recipes first, so they win over same-named ones in the bin
+    for r in payload.get('recipes', []) + payload.get('deleted_recipes', []):
         recipe = Recipe(
             name=r['name'],
             category=r.get('category') or None,
-            description=r.get('description') or None
+            description=r.get('description') or None,
+            deleted_at=datetime.fromisoformat(r['deleted_at']) if r.get('deleted_at') else None
         )
         db.session.add(recipe)
         db.session.flush()
-        name_to_id[r['name']] = recipe.id
-        for i in r.get('ingredients', []):
+        name_to_id.setdefault(r['name'], recipe.id)
+        for pos, i in enumerate(r.get('ingredients', [])):
             ing = Ingredient.query.filter_by(name=i['name']).first()
             if not ing:
                 ing = Ingredient(name=i['name'])
@@ -287,7 +301,8 @@ def _restore_backup(payload):
                 recipe_id=recipe.id,
                 ingredient_id=ing.id,
                 amount=i['amount'],
-                unit=i['unit']
+                unit=i['unit'],
+                sort_order=pos
             ))
 
     # Re-create week plan
@@ -315,5 +330,18 @@ def _restore_backup(payload):
             servings=s.get('servings', 1),
             is_active=s.get('is_active', True)
         ))
+
+    # Older backups lack these keys: keep the current data in that case
+    if 'manual_items' in payload:
+        ManualShoppingItem.query.delete()
+        for m in payload['manual_items']:
+            db.session.add(ManualShoppingItem(
+                name=m['name'],
+                amount=m.get('amount'),
+                unit=m.get('unit'),
+                shop_category=m.get('shop_category') or 'Sonstiges'
+            ))
+    if 'family_size' in payload.get('settings', {}):
+        Settings.get().family_size = payload['settings']['family_size']
 
     db.session.commit()

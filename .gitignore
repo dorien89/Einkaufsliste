@@ -64,3 +64,8 @@ htmlcov/
 # sqlite3 db
 *.db
 *.sqlite3
+
+# Zugangsdaten & Schlüssel
+database/*.json
+database/*.key
+database/*.tmp
