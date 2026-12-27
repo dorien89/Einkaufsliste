@@ -21,7 +21,10 @@
 
     <div class="wp-footer">
         <button id="wp-to-list-btn" class="wp-to-list-btn">🛒 Zur Einkaufsliste hinzufügen</button>
-        <button id="wp-clear-btn" class="wp-clear-btn">🗑️ Woche leeren</button>
+        <div class="wp-footer-row">
+            <button id="wp-auto-btn" class="wp-auto-btn">✨ Woche füllen</button>
+            <button id="wp-clear-btn" class="wp-clear-btn">🗑️ Woche leeren</button>
+        </div>
     </div>
 </div>
 
@@ -37,6 +40,17 @@
 </div>
 
 <div id="wp-toast" class="wp-toast" style="display:none;"></div>
+
+<!-- Auto week -->
+<div id="aw-backdrop" class="wp-picker-backdrop" style="display:none;" onclick="closeAutoWeek()"></div>
+<div id="aw-sheet" class="aw-sheet" style="display:none;" role="dialog" aria-label="Woche füllen">
+    <div class="wp-picker-header">
+        <span class="wp-picker-title">✨ Woche füllen</span>
+        <button onclick="closeAutoWeek()" class="wp-picker-close" aria-label="Schließen">✕</button>
+    </div>
+    <div id="aw-body" class="aw-body"></div>
+    <div id="aw-foot" class="aw-foot"></div>
+</div>
 
 <!-- Slot type picker -->
 <div id="wp-slot-picker-backdrop" onclick="closeSlotPicker()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:800;"></div>
@@ -59,4 +73,5 @@
 {% endblock %}
 {% block extra_js %}
 <script src="{{ url_for('static', filename='js/wochenplan.js') }}"></script>
+<script src="{{ url_for('static', filename='js/auto_week.js') }}"></script>
 {% endblock %}

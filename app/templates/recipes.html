@@ -9,6 +9,7 @@
         <a href="{{ url_for('recipe.recipe_bin') }}" class="rm-btn rm-btn-edit" style="text-decoration:none;">🗑️</a>
         <a href="{{ url_for('recipe.manage_categories') }}" class="rm-btn rm-btn-edit" style="text-decoration:none;">Kategorien</a>
         <a href="{{ url_for('recipe.manage_ingredients') }}" class="rm-btn rm-btn-edit" style="text-decoration:none;">Zutaten</a>
+        <a href="{{ url_for('recipe.manage_tags') }}" class="rm-btn rm-btn-edit" style="text-decoration:none;">Merkmale</a>
     </div>
 </div>
 <div class="rm-container" id="rm-container">
@@ -111,5 +112,6 @@
 </div>
 {% endblock %}
 {% block extra_js %}
+<script>const ALL_TAGS = {{ all_tags | tojson }};</script>
 <script src="{{ url_for('static', filename='js/recipe_manage.js') }}"></script>
 {% endblock %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<div style="margin-bottom:8px;">
+    <a href="{{ url_for('recipe.list_recipes') }}" style="font-size:0.85rem;color:var(--app-muted,#888);text-decoration:none;font-weight:600;">← Zurück zu den Rezepten</a>
+</div>
+<h1 style="margin:0 0 6px;">Merkmale</h1>
+<p style="color:var(--app-muted,#888);font-size:0.88rem;margin:0 0 14px;">
+    Die Merkmale steuern den Fokus bei „Woche füllen“. Sie wurden anhand von Name und Zutaten vorgeschlagen –
+    tippe an, was nicht stimmt. „Schnell“ musst du selbst setzen.
+</p>
+<input id="tag-search" type="search" placeholder="Rezept suchen…" aria-label="Rezept suchen" oninput="filterTagRows()"
+    style="width:100%;padding:10px 12px;margin-bottom:10px;border:1px solid var(--app-border,#ddd);border-radius:8px;font-size:1rem;box-sizing:border-box;background:var(--app-surface,#fff);color:var(--app-text,#333);">
+<div id="tag-status" role="status" style="min-height:1.2em;font-size:0.8rem;color:#c62828;"></div>
+<div id="tag-rows">
+    {% for r in recipes %}
+    <div class="tag-row" data-id="{{ r.id }}" data-name="{{ r.name | lower }}">
+        <div class="tag-row-name">{{ r.name }}</div>
+        <div class="tag-chips">
+            {% for t in all_tags %}
+            <button type="button" class="tag-chip{% if t in r.tags %} active{% endif %}" aria-pressed="{{ 'true' if t in r.tags else 'false' }}" onclick="toggleTag(this)">{{ t }}</button>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+<script>
+function filterTagRows() {
+    const q = document.getElementById('tag-search').value.trim().toLowerCase();
+    document.querySelectorAll('.tag-row').forEach(r => r.style.display = r.dataset.name.includes(q) ? '' : 'none');
+}
+
+function setChip(chip, on) {
+    chip.classList.toggle('active', on);
+    chip.setAttribute('aria-pressed', on);
+}
+
+let _tagQueue = Promise.resolve();  // keeps saves in tap order
+
+function toggleTag(chip) {
+    const row = chip.closest('.tag-row');
+    setChip(chip, !chip.classList.contains('active'));
+    const tags = [...row.querySelectorAll('.tag-chip.active')].map(c => c.textContent);
+    const status = document.getElementById('tag-status');
+    _tagQueue = _tagQueue.then(async () => {
+        try {
+            const res = await fetch(`/api/recipe/${row.dataset.id}/tags`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ tags })
+            });
+            if (!res.ok) throw new Error();
+            status.textContent = '';
+        } catch {
+            status.textContent = '✗ Nicht gespeichert – bitte Seite neu laden';
+        }
+    });
+}
+</script>
+{% endblock %}

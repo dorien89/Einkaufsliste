@@ -36,6 +36,7 @@ def create_app(data_dir=None):
     from app.routes.shopping_routes import bp as shopping_bp
     from app.routes.data_routes import bp as data_bp
     from app.routes.bring_routes import bp as bring_bp
+    from app.routes.auto_week_routes import bp as auto_week_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
@@ -45,6 +46,7 @@ def create_app(data_dir=None):
     app.register_blueprint(shopping_bp)
     app.register_blueprint(data_bp)
     app.register_blueprint(bring_bp)
+    app.register_blueprint(auto_week_bp)
 
     from app.models.store import SHOP_CATEGORIES
     app.jinja_env.globals['shop_categories'] = SHOP_CATEGORIES
@@ -55,6 +57,7 @@ def create_app(data_dir=None):
         from app.models.manual_shopping_item import ManualShoppingItem    # ensure Alembic & create_all see it
         from app.models.shopping_check import ShoppingCheck               # ensure Alembic & create_all see it
         from app.models.store import Store                                # ensure Alembic & create_all see it
+        from app.models.recipe_tag import RecipeTag, AppValue             # ensure Alembic & create_all see it
         db.create_all()
         Store.seed()
         from app.models.recipe import Recipe
@@ -63,5 +66,7 @@ def create_app(data_dir=None):
             sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
             from populate_db import populate_database
             populate_database()
+        from app.services.tag_service import setup_once
+        setup_once()
 
     return app
