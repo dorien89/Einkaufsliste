@@ -6,6 +6,7 @@ from app.models.week_plan import WeekPlan
 from app.models.settings import Settings
 from app.models.manual_shopping_item import ManualShoppingItem
 from app.models.shopping_check import ShoppingCheck
+from app.models.store import Store, SHOP_CATEGORIES
 from app.services.recipe_service import RecipeService
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 import random
@@ -332,7 +333,8 @@ def get_shopping_list():
         return jsonify({
             'success': True,
             'ingredients': list(consolidated.values()),
-            'checked': [c.key for c in ShoppingCheck.query.order_by(ShoppingCheck.key).all()]
+            'checked': [c.key for c in ShoppingCheck.query.order_by(ShoppingCheck.key).all()],
+            'stores': [s.to_dict() for s in Store.all()]
         })
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
@@ -651,6 +653,30 @@ def mark_items_bought():
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': str(e)}), 500
+
+# ── Stores ────────────────────────────────────────────────────────────────────
+
+@bp.route('/stores', methods=['GET'])
+def get_stores():
+    return jsonify([s.to_dict() for s in Store.all()])
+
+@bp.route('/stores/<int:store_id>', methods=['PUT'])
+def update_store(store_id):
+    """Set the category order; categories=null resets it to the default."""
+    store = db.session.get(Store, store_id)
+    if not store:
+        return jsonify({'error': 'Laden nicht gefunden'}), 404
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or 'categories' not in data:
+        return jsonify({'error': 'categories fehlt'}), 400
+    order = data['categories']
+    if order is not None:
+        if not isinstance(order, list) or not all(isinstance(c, str) for c in order) \
+                or sorted(order) != sorted(SHOP_CATEGORIES):
+            return jsonify({'error': 'Jede Kategorie muss genau einmal vorkommen'}), 400
+    store.categories = order
+    db.session.commit()
+    return jsonify(store.to_dict())
 
 # ── App settings ──────────────────────────────────────────────────────────────
 

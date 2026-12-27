@@ -32,6 +32,18 @@
         <div id="family-save-hint" style="display:none;margin-top:10px;font-size:0.8rem;text-align:right;color:var(--app-muted,#888);">wird gespeichert…</div>
     </div>
 
+    <!-- Store order -->
+    <div class="data-card">
+        <div class="data-card-title">🏪 Laden-Reihenfolge</div>
+        <p style="color:var(--app-muted,#888);font-size:0.85rem;margin-bottom:16px;">
+            Sortiere die Kategorien so, wie du durch den Laden gehst. Gilt für alle Geräte.
+        </p>
+        <div id="store-switch" class="store-switch" role="group" aria-label="Laden"></div>
+        <ol id="store-order" class="order-list"></ol>
+        <button class="data-btn data-btn-secondary" style="width:100%;justify-content:center;" onclick="resetStoreOrder()">Zurücksetzen</button>
+        <div id="store-hint" role="status" style="min-height:1.2em;margin-top:10px;font-size:0.8rem;text-align:right;color:var(--app-muted,#888);"></div>
+    </div>
+
     <!-- Bring! settings -->
     <div class="data-card">
         <div class="data-card-title">🛍️ Bring! Einstellungen</div>
@@ -123,7 +135,7 @@
         <div class="data-row">
             <div class="data-row-info">
                 <strong>Vollständiges Backup (JSON)</strong>
-                <span>Rezepte (inkl. Papierkorb), Wochenplan, Einkaufsliste mit manuellen Artikeln und Familiengröße. Bring!-Zugangsdaten sind nicht enthalten. Für Restore oder Gerätewechsel.</span>
+                <span>Rezepte (inkl. Papierkorb), Wochenplan, Einkaufsliste mit manuellen Artikeln, Laden-Reihenfolge und Familiengröße. Bring!-Zugangsdaten sind nicht enthalten. Für Restore oder Gerätewechsel.</span>
             </div>
             <a href="{{ url_for('data.export_backup_json') }}" class="data-btn data-btn-primary">↓ Backup</a>
         </div>
@@ -212,6 +224,7 @@
     </div>
 </div>
 
+<script src="{{ url_for('static', filename='js/stores.js') }}"></script>
 <script>
 // ── Tab switching ─────────────────────────────────────
 function switchTab(name) {
@@ -270,6 +283,67 @@ function scheduleFamilySave() {
             hint.textContent = '✗ Netzwerkfehler';
         }
     }, 800);
+}
+
+// ── Store order ───────────────────────────────────────
+let _stores = [];
+let _storeQueue = Promise.resolve();  // keeps saves in tap order
+
+async function loadStores() {
+    try {
+        const r = await fetch('/api/stores');
+        if (!r.ok) throw new Error();
+        _stores = await r.json();
+        renderStores();
+    } catch {
+        document.getElementById('store-hint').textContent = '✗ Laden fehlgeschlagen';
+    }
+}
+
+function renderStores() {
+    const store = currentStore(_stores);
+    renderStoreSwitch(document.getElementById('store-switch'), _stores, renderStores);
+    document.getElementById('store-order').innerHTML = store.categories.map((cat, i) => `
+        <li class="order-row">
+            <span class="order-pos">${i + 1}.</span>
+            <span class="order-name">${_esc(cat)}</span>
+            <button onclick="moveCategory(${i}, -1)" aria-label="${_esc(cat)} nach oben" ${i === 0 ? 'disabled' : ''}>↑</button>
+            <button onclick="moveCategory(${i}, 1)" aria-label="${_esc(cat)} nach unten" ${i === store.categories.length - 1 ? 'disabled' : ''}>↓</button>
+        </li>`).join('');
+}
+
+function moveCategory(index, delta) {
+    const store = currentStore(_stores);
+    const cats = store.categories;
+    [cats[index], cats[index + delta]] = [cats[index + delta], cats[index]];
+    renderStores();
+    saveStoreOrder(store.id, [...cats]);
+}
+
+function resetStoreOrder() {
+    const store = currentStore(_stores);
+    if (!store || !confirm(`Reihenfolge für ${store.name} zurücksetzen?`)) return;
+    store.categories = {{ shop_categories | tojson }};
+    renderStores();
+    saveStoreOrder(store.id, null);
+}
+
+function saveStoreOrder(id, categories) {
+    const hint = document.getElementById('store-hint');
+    hint.textContent = 'wird gespeichert…';
+    _storeQueue = _storeQueue.then(async () => {
+        try {
+            const r = await fetch(`/api/stores/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ categories })
+            });
+            if (!r.ok) throw new Error();
+            hint.textContent = '✓ Gespeichert';
+        } catch {
+            hint.textContent = '✗ Nicht gespeichert – bitte Seite neu laden';
+        }
+    });
 }
 
 // ── File import ───────────────────────────────────────
@@ -521,6 +595,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (saved === 'data') switchTab('data');
 
     loadFamilySize();
+    loadStores();
     loadBringConfig();
 });
 </script>

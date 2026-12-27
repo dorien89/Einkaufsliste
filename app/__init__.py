@@ -46,12 +46,17 @@ def create_app(data_dir=None):
     app.register_blueprint(data_bp)
     app.register_blueprint(bring_bp)
 
+    from app.models.store import SHOP_CATEGORIES
+    app.jinja_env.globals['shop_categories'] = SHOP_CATEGORIES
+
     with app.app_context():
         from app.models.week_plan import WeekPlan                         # ensure Alembic & create_all see it
         from app.models.settings import Settings                          # ensure Alembic & create_all see it
         from app.models.manual_shopping_item import ManualShoppingItem    # ensure Alembic & create_all see it
         from app.models.shopping_check import ShoppingCheck               # ensure Alembic & create_all see it
+        from app.models.store import Store                                # ensure Alembic & create_all see it
         db.create_all()
+        Store.seed()
         from app.models.recipe import Recipe
         if Recipe.query.count() == 0:
             import sys
